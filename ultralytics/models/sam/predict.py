@@ -100,7 +100,7 @@ class Predictor(BasePredictor):
         """
         if overrides is None:
             overrides = {}
-        overrides.update(dict(task="segment", mode="predict", batch=1))
+        overrides.update({"task": "segment", "mode": "predict", "batch": 1})
         super().__init__(cfg, overrides, _callbacks)
         self.args.retina_masks = True
         self.im = None
@@ -895,8 +895,8 @@ class SAM2VideoPredictor(SAM2Predictor):
 
     def inference(self, im, bboxes=None, points=None, labels=None, masks=None):
         """Perform image segmentation inference based on the given input cues, using the currently loaded image. This
-        method leverages SAM's (Segment Anything Model) architecture consisting of image encoder, prompt
-        encoder, and mask decoder for real-time and promptable segmentation tasks.
+        method leverages SAM's (Segment Anything Model) architecture consisting of image encoder, prompt encoder, and
+        mask decoder for real-time and promptable segmentation tasks.
 
         Args:
             im (torch.Tensor): The preprocessed input image in tensor format, with shape (N, C, H, W).
@@ -1127,7 +1127,7 @@ class SAM2VideoPredictor(SAM2Predictor):
         # temporary outputs have been added (either in this call or any previous calls
         # to `propagate_in_video_preflight`).
         consolidated_frame_inds = inference_state["consolidated_frame_inds"]
-        for is_cond in {False, True}:
+        for is_cond in (False, True):
             # Separately consolidate conditioning and non-conditioning temp outputs
             storage_key = "cond_frame_outputs" if is_cond else "non_cond_frame_outputs"
             # Find all the frames that contain temporary outputs for any objects
@@ -1925,10 +1925,10 @@ class SAM2DynamicInteractivePredictor(SAM2Predictor):
         update_memory: bool = False,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Perform inference on a single image with optional bounding boxes, masks, points and object IDs. It has two
-        modes: one is to run inference on a single image without updating the memory, and the other is to update
-        the memory with the provided prompts and object IDs. When update_memory is True, it will update the
-        memory with the provided prompts and obj_ids. When update_memory is False, it will only run inference on
-        the provided image without updating the memory.
+        modes: one is to run inference on a single image without updating the memory, and the other is to update the
+        memory with the provided prompts and object IDs. When update_memory is True, it will update the memory with the
+        provided prompts and obj_ids. When update_memory is False, it will only run inference on the provided image
+        without updating the memory.
 
         Args:
             im (torch.Tensor | np.ndarray): The input image tensor or numpy array.
@@ -2425,8 +2425,8 @@ class SAM3VideoPredictor(SAM2VideoPredictor, SAM3Predictor):
 
     def propagate_in_video(self, inference_state, frame_idx):
         """Perform image segmentation inference based on the given input cues, using the currently loaded image. This
-        method leverages SAM's (Segment Anything Model) architecture consisting of image encoder, prompt
-        encoder, and mask decoder for real-time and promptable segmentation tasks.
+        method leverages SAM's (Segment Anything Model) architecture consisting of image encoder, prompt encoder, and
+        mask decoder for real-time and promptable segmentation tasks.
 
         Args:
             inference_state (dict): The current state of inference, including input cues and previous outputs.
@@ -2660,14 +2660,7 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
                 names = names or dict(enumerate(str(i) for i in range(pred_boxes[:, 6].int().max() + 1)))
             if pred_masks.shape[0] > 1:
                 tracker_scores = torch.tensor(
-                    [
-                        (
-                            preds["obj_id_to_tracker_score"][obj_id]
-                            if obj_id in preds["obj_id_to_tracker_score"]
-                            else 0.0
-                        )
-                        for obj_id in curr_obj_ids
-                    ],
+                    [(preds["obj_id_to_tracker_score"].get(obj_id, 0.0)) for obj_id in curr_obj_ids],
                     device=pred_masks.device,
                 )[keep]
                 pred_masks = (
@@ -2806,8 +2799,8 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
         allow_new_detections: bool = True,
     ):
         """This function handles one-step inference for the DenseTracking model in an SPMD manner. At a high-level, all
-        GPUs execute the same function calls as if it's done on a single GPU, while under the hood, some
-        function calls involve distributed computation based on sharded SAM2 states.
+        GPUs execute the same function calls as if it's done on a single GPU, while under the hood, some function calls
+        involve distributed computation based on sharded SAM2 states.
 
         - `input_batch` contains image and other inputs on the entire video; it should be identical across GPUs
         - `tracker_states_local` holds the local masklet information in this GPU shard
@@ -3694,7 +3687,7 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
 
         # Step 3: removed tracks that overlaps with another track for `hotstart_dup_thresh` frames
         # a) find overlaps tracks -- we consider overlap if they match to the same detection
-        for _, matched_trk_obj_ids in det_to_matched_trk_obj_ids.items():
+        for matched_trk_obj_ids in det_to_matched_trk_obj_ids.values():
             if len(matched_trk_obj_ids) < 2:
                 continue  # only count detections that are matched to multiple (>=2) masklets
             # if there are multiple matched track ids, we need to find the one that appeared first;
@@ -3714,15 +3707,15 @@ class SAM3VideoSemanticPredictor(SAM3SemanticPredictor):
         for (first_obj_id, obj_id), frame_indices in overlap_pair_to_frame_inds.items():
             if obj_id in removed_obj_ids or obj_id in obj_ids_newly_removed:
                 continue  # skip if the object is already removed
-            if (obj_first_frame_idx[obj_id] > hotstart_diff and not reverse) or (
-                obj_first_frame_idx[obj_id] < hotstart_diff and reverse
-            ):
-                if len(frame_indices) >= self.hotstart_dup_thresh:
-                    obj_ids_newly_removed.add(obj_id)
-                    LOGGER.debug(
-                        f"Removing object {obj_id} at frame {frame_idx} "
-                        f"since it overlaps with another track {first_obj_id} at frames: {frame_indices}"
-                    )
+            if (
+                (obj_first_frame_idx[obj_id] > hotstart_diff and not reverse)
+                or (obj_first_frame_idx[obj_id] < hotstart_diff and reverse)
+            ) and len(frame_indices) >= self.hotstart_dup_thresh:
+                obj_ids_newly_removed.add(obj_id)
+                LOGGER.debug(
+                    f"Removing object {obj_id} at frame {frame_idx} "
+                    f"since it overlaps with another track {first_obj_id} at frames: {frame_indices}"
+                )
 
         removed_obj_ids.update(obj_ids_newly_removed)
         return obj_ids_newly_removed, metadata

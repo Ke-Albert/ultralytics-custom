@@ -8,9 +8,16 @@ from copy import deepcopy
 from pathlib import Path
 
 import torch
-import torch.nn as nn
+from torch import nn
 
 from ultralytics.nn.autobackend import check_class_names
+from ultralytics.nn.extra_modules import (
+    CED,
+    AgentBlock,
+    BiLevelRoutingAttention,
+    C2fFE,
+    GatedFFN,
+)
 from ultralytics.nn.modules import (
     AIFI,
     C1,
@@ -74,15 +81,6 @@ from ultralytics.nn.modules import (
     YOLOESegment26,
     v10Detect,
 )
-from ultralytics.nn.extra_modules import (
-    BiLevelRoutingAttention,
-    GatedFFN,
-    AgentBlock,
-    CED,
-    C2fFE,
-)
-from ultralytics.utils import DEFAULT_CFG_DICT, LOGGER, YAML, colorstr, emojis
-from ultralytics.utils.checks import check_requirements, check_suffix, check_yaml
 from ultralytics.utils import (
     DEFAULT_CFG_DICT,
     LOGGER,
@@ -1601,8 +1599,8 @@ class _SafeLoad:
     @classmethod
     def _build(cls):
         """Auto-discover `nn.Module` subclasses across `torch.nn` and the ultralytics model families, registered under
-        every namespace path they are reachable from (covering re-exports such as `block.RealNVP` as
-        `head.RealNVP`), plus torchvision transforms and legacy aliases.
+        every namespace path they are reachable from (covering re-exports such as `block.RealNVP` as `head.RealNVP`),
+        plus torchvision transforms and legacy aliases.
 
         Returns:
             (list): Items for `torch.serialization.safe_globals` — classes and `(obj, "module.Name")` aliases.
@@ -1674,8 +1672,8 @@ class _SafeLoad:
 
 def torch_safe_load(weight, safe_only=None):
     """Attempt to load a PyTorch model with the torch.load() function. If a ModuleNotFoundError is raised, it catches
-    the error, logs a warning message, and attempts to install the missing module via the check_requirements()
-    function. After installation, the function again attempts to load the model using torch.load().
+    the error, logs a warning message, and attempts to install the missing module via the check_requirements() function.
+    After installation, the function again attempts to load the model using torch.load().
 
     Args:
         weight (str | Path): The file path of the PyTorch model.
@@ -1920,7 +1918,6 @@ def parse_model(d, ch, verbose=True):
             SCDown,
             C2fCIB,
             A2C2f,
-
             C2fFE,
             AgentBlock,
             GatedFFN,
@@ -1944,7 +1941,6 @@ def parse_model(d, ch, verbose=True):
             C2fCIB,
             C2PSA,
             A2C2f,
-
             C2fFE,
             GatedFFN,
         }
@@ -1987,9 +1983,13 @@ def parse_model(d, ch, verbose=True):
                     args.extend((True, 1.2))
             if m is C2fCIB:
                 legacy = False
-        elif m in frozenset({BiLevelRoutingAttention,}):
-            c2=ch[f]
-            args=[c2,*args]
+        elif m in frozenset(
+            {
+                BiLevelRoutingAttention,
+            }
+        ):
+            c2 = ch[f]
+            args = [c2, *args]
         elif m is AIFI:
             args = [ch[f], *args]
         elif m in frozenset({HGStem, HGBlock}):
